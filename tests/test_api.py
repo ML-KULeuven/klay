@@ -118,3 +118,64 @@ def test_decomposable_but_not_smooth():
     assert not r.is_smooth,   r.summary()
     assert r.is_dnnf,         r.summary()
     assert not r.is_sdnnf,    r.summary()
+
+
+def test_non_consecutive_var_ids_no_crash():
+    # Regression test for issue #33: sparse/non-consecutive variable ids
+    for _ in range(20):
+        c = k.Circuit()
+        leaves = [c.literal_node(1000 + 64 * i) for i in range(200)]
+        c.set_root(c.or_node(leaves))
+        r = k.check_sdnnf(c)
+        assert r.n_vars_found == 200
+        assert r.is_decomposable, r.summary()
+        assert not r.is_smooth, r.summary()
+        assert len(r.violations) == 1
+        assert "1000" in r.violations[0].detail
+        assert "1064" in r.violations[0].detail
+
+
+def test_non_consecutive_var_ids_decomposability_violation():
+    c = k.Circuit()
+    left = c.and_node([c.literal_node(1000), c.literal_node(50000)])
+    right = c.and_node([c.literal_node(-50000), c.literal_node(2000)])
+    c.set_root(c.and_node([left, right]))
+
+    for r in (k.check_sdnnf(c), k.check_decomposability(c)):
+        assert r.n_vars_found == 3
+        assert not r.is_decomposable, r.summary()
+        assert len(r.violations) == 1
+        assert r.violations[0].property == "decomposability"
+        assert "{2000, 50000}" in r.violations[0].detail
+        assert "{1000, 50000}" in r.violations[0].detail
+
+
+def test_non_consecutive_var_ids_smoothness_violation():
+    c = k.Circuit()
+    child0 = c.and_node([c.literal_node(10), c.literal_node(10000)])
+    child1 = c.and_node([c.literal_node(-10), c.literal_node(-10000)])
+    child2 = c.and_node([c.literal_node(10), c.literal_node(20000)])
+    c.set_root(c.or_node([child0, child1, child2]))
+
+    for r in (k.check_sdnnf(c), k.check_smooth(c)):
+        assert r.n_vars_found == 3
+        assert not r.is_smooth, r.summary()
+        assert len(r.violations) == 1
+        assert r.violations[0].property == "smoothness"
+        assert "child 2" in r.violations[0].detail
+        assert "{10, 10000}" in r.violations[0].detail
+        assert "{10, 20000}" in r.violations[0].detail
+        assert "{10000, 20000}" in r.violations[0].detail
+
+
+def test_very_large_sparse_var_ids_valid_sdnnf():
+    c = k.Circuit()
+    ids = [1_000_000, 50_000_000, 500_000_000]
+    branch1 = c.and_node([c.literal_node(v) for v in ids])
+    branch2 = c.and_node([c.literal_node(-v) for v in ids])
+    c.set_root(c.or_node([branch1, branch2]))
+
+    r = k.check_sdnnf(c)
+    assert r.n_vars_found == len(ids)
+    assert r.is_sdnnf, r.summary()
+    assert len(r.violations) == 0
