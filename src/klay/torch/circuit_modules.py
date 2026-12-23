@@ -9,7 +9,7 @@ class CircuitModule(nn.Module):
     def __init__(self, ixs_in, ixs_out, semiring: str = 'real', eps: float = 0):
         super(CircuitModule, self).__init__()
         self.semiring = semiring
-        self._eps = 0
+        self._eps = eps
 
         self.sum_layer, self.prod_layer, self.zero, self.one, self.negate = \
             get_semiring(semiring, self.is_probabilistic())
@@ -47,7 +47,7 @@ class CircuitModule(nn.Module):
     def to_pc(self, x_pos, x_neg=None):
         """ Converts the circuit into a probabilistic circuit."""
         assert self.semiring == "log" or self.semiring == "real"
-        pc = ProbabilisticCircuitModule([], [], self.semiring)
+        pc = ProbabilisticCircuitModule([], [], self.semiring, self._eps)
         layers = []
 
         x = self.encode_input(x_pos, x_neg)

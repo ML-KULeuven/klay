@@ -5,27 +5,39 @@ from jax.lax import stop_gradient
 from jax.ops import segment_sum, segment_max
 
 
-def log1mexp(x):
+CUTOFF = -math.log(2)
+
+
+def log1mexp(x, eps=0):
     """
-    Numerically accurate evaluation of log(1 - exp(x)) for x < 0.
+    Numerically accurate evaluation of log(1 - exp(x)) for x <= 0.
     See [Maechler2012accurate]_ for details.
     https://github.com/pytorch/pytorch/issues/39242
+
+    At x = 0 the derivative is unbounded. With eps > 0 it is -1 / eps there,
+    with eps = 0 the result is -inf and the gradient is defined as zero.
     """
-    mask = -math.log(2) < x  # x < 0
-    return jnp.where(
+    mask = CUTOFF < x
+    singular = (x == 0) & (eps == 0)
+    x_near = jnp.where(mask & ~singular, x, CUTOFF)
+    x_far = jnp.where(mask, CUTOFF, x)
+    result = jnp.where(
         mask,
-        jnp.log(-jnp.expm1(x)),
-        jnp.log1p(-jnp.exp(x)),
+        jnp.log(-jnp.expm1(x_near) + eps),
+        jnp.log1p(-jnp.exp(x_far) + eps),
     )
+    return jnp.where(singular, float('-inf'), result)
 
 
-def encode_input_log(pos, neg):
-    if neg is None:
-        neg = log1mexp(pos)
+def make_encode_input_log(eps: float):
+    def encode_input_log(pos, neg):
+        if neg is None:
+            neg = log1mexp(pos, eps)
 
-    result = jnp.stack([pos, neg], axis=1).flatten()
-    constants = jnp.array([float('-inf'), 0], dtype=pos.dtype)
-    return jnp.concat([constants, result])
+        result = jnp.stack([pos, neg], axis=1).flatten()
+        constants = jnp.array([float('-inf'), 0], dtype=pos.dtype)
+        return jnp.concat([constants, result])
+    return encode_input_log
 
 
 def make_log_sum_layer(eps: float):
