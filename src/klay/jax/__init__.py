@@ -10,7 +10,7 @@ def create_knowledge_layer(pointers, ix_outs, semiring, eps: float = 0):
     num_segments = [len(ix_out) - 1 for ix_out in ix_outs]  # needed for the jit
     ixs_out = [unroll_ix_out(np.array(ix_out, dtype=np.int32)) for ix_out in ix_outs]
     sum_layer, prod_layer = get_semiring(semiring, eps)
-    encoder = encode_input(semiring)
+    encoder = encode_input(semiring, eps)
 
 
     @jax.jit
